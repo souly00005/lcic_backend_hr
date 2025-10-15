@@ -1989,31 +1989,33 @@ class Overtime_historyView(APIView):
     def post(self, request, *args, **kwargs):
         data = request.data
         duplicates = []
+
         for item in data:
             try:
-                # ແປວັນທີໃຫ້ເປັນ datetime object
+                # แปลงวันที่จาก string → datetime
                 date_obj = datetime.strptime(item['date'], '%Y-%m-%d')
-                target_month = date_obj.month
-                target_year = date_obj.year
             except ValueError:
                 return Response({
                     'error': f"ຮູບແບບວັນທີບໍ່ຖືກຕ້ອງ: {item['date']}"
                 }, status=status.HTTP_400_BAD_REQUEST)
-            # ກວດວ່າ emp_id ມີຂໍ້ມູນໃນເດືອນ/ປີນັ້ນແລ້ວບໍ່
+
+            # ✅ ตรวจว่ามีข้อมูล emp_id + date นี้อยู่แล้วหรือยัง
             already_exists = Overtime_history.objects.filter(
                 emp_id=item['emp_id'],
-                date__year=target_year,
-                date__month=target_month
+                date=date_obj.date()
             ).exists()
+
             if already_exists:
-                duplicates.append(target_month)
+                duplicates.append(item['date'])
+
+        # ถ้ามีวันซ้ำ → แจ้ง error
         if duplicates:
-            duplicate_months = sorted(set(duplicates))
-            months_str = ", ".join(str(m) for m in duplicate_months)
+            duplicates_str = ", ".join(sorted(set(duplicates)))
             return Response({
-                'error': f'ມີການຄິດໄລ່ໃນເດືອນ {months_str} ນີ້ແລ້ວ!!'
+                'error': f'ມີການບັນທຶກຄິດໄລ່ໃນວັນທີ {duplicates_str} ແລ້ວ!!'
             }, status=status.HTTP_400_BAD_REQUEST)
-        # validate ແລະ save
+
+        # validate & save
         serializer = post_Overtime_historyserializer(data=data, many=True)
         if serializer.is_valid():
             serializer.save()
